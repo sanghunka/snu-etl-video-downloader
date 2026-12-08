@@ -3,3 +3,5 @@
 *.mp4
 etl_debug.md
 .claude/
+node_modules/
+dist/

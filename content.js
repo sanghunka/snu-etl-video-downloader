@@ -1,14 +1,13 @@
 (function () {
+  const D = self.EtlDetect;
   let lastUrl = null;
+  let failureDiag = null;
+  let failureReported = false;
 
   function getTitle() {
     const meta = document.querySelector('meta[name="title"]');
     if (meta && meta.content) return meta.content;
     return document.title || 'video';
-  }
-
-  function isLectureVideo(url) {
-    return url && url.includes('edge.naverncp.com');
   }
 
   function dismissOverlay(el) {
@@ -54,7 +53,7 @@
 
     // Click overlay → trigger download
     overlay.addEventListener('click', () => {
-      chrome.runtime.sendMessage({ type: 'DOWNLOAD_TRIGGER' });
+      send({ type: 'DOWNLOAD_TRIGGER', ...currentInfo() });
       dismissOverlay(overlay);
     });
 
@@ -72,10 +71,30 @@
     setTimeout(() => dismissOverlay(overlay), 5000);
   }
 
+  // The extension context is gone after an extension reload or update; a stale
+  // content script must not throw from inside page event handlers.
+  function send(msg) {
+    try {
+      chrome.runtime.sendMessage(msg);
+    } catch (e) {
+      /* context invalidated */
+    }
+  }
+
+  function currentInfo() {
+    const found = D.findLectureVideo(document);
+    return {
+      videoUrl: found ? found.url : null,
+      title: getTitle(),
+      origin: location.origin + '/',
+    };
+  }
+
   function notifyBackground(videoUrl) {
+    failureDiag = null;
     if (videoUrl === lastUrl) return;
     lastUrl = videoUrl;
-    chrome.runtime.sendMessage({
+    send({
       type: 'VIDEO_DETECTED',
       videoUrl,
       title: getTitle(),
@@ -84,11 +103,21 @@
     showNotifyOverlay();
   }
 
+  function reportFailure(suspect) {
+    failureDiag = D.buildDiagnostics(document, suspect);
+    if (failureReported) return;
+    failureReported = true;
+    send({ type: 'DETECT_FAILED', diag: failureDiag });
+  }
+
   function checkVideo() {
-    const video = document.querySelector('video.vc-vplay-video1');
-    if (video && isLectureVideo(video.src)) {
-      notifyBackground(video.src);
+    const found = D.findLectureVideo(document);
+    if (found) {
+      notifyBackground(found.url);
+      return;
     }
+    const suspect = D.findSuspectVideo(document);
+    if (suspect) reportFailure(suspect);
   }
 
   checkVideo();
@@ -101,11 +130,34 @@
     attributeFilter: ['src'],
   });
 
+  // Media events do not bubble, so listen in the capture phase. They fire
+  // however the player sets its source, including ways that leave the DOM
+  // untouched.
+  let lastTick = 0;
+  function onMediaEvent(e) {
+    if (!e.target || e.target.tagName !== 'VIDEO') return;
+    if (e.type === 'timeupdate') {
+      const now = Date.now();
+      if (now - lastTick < 1000) return;
+      lastTick = now;
+    }
+    checkVideo();
+  }
+  for (const type of ['loadedmetadata', 'durationchange', 'playing', 'timeupdate']) {
+    document.addEventListener(type, onMediaEvent, true);
+  }
+
+  // Every frame of the tab receives these and only the first answer is
+  // delivered, so a frame with nothing to report stays silent (except PING).
   chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
     if (msg.type === 'GET_VIDEO_INFO') {
-      const video = document.querySelector('video.vc-vplay-video1');
-      const url = video && isLectureVideo(video.src) ? video.src : null;
-      sendResponse({ videoUrl: url, title: getTitle(), origin: location.origin + '/' });
+      const info = currentInfo();
+      if (info.videoUrl) sendResponse(info);
+    } else if (msg.type === 'GET_STATUS') {
+      if (D.findLectureVideo(document)) sendResponse({ state: 'detected' });
+      else if (failureDiag) sendResponse({ state: 'failed', diag: failureDiag });
+    } else if (msg.type === 'PING') {
+      sendResponse({ ok: true });
     }
   });
 })();

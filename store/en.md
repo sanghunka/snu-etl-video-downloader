@@ -17,5 +17,7 @@ How to use:
 2. When a video is detected, the icon turns to color.
 3. Click the icon to start downloading.
 
+If a red "!" appears on the icon, the video is playing but could not be recognized. Open the popup, copy the diagnostics, and send them to the contact below.
+
 Contact: sanghun.kang [at] outlook.com
 ```

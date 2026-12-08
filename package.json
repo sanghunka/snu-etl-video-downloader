@@ -1,0 +1,11 @@
+{
+  "name": "snu-etl-video-downloader",
+  "private": true,
+  "scripts": {
+    "test": "node --test",
+    "zip": "node scripts/zip.js"
+  },
+  "devDependencies": {
+    "jsdom": "^25.0.0"
+  }
+}

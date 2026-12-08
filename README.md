@@ -12,6 +12,8 @@ Download lecture videos from [SNU eTL](https://myetl.snu.ac.kr).
 
 ## Usage
 
-1. Go to a lecture video page on SNU eTL
-2. Click the extension icon
-3. The download dialog opens — confirm to save
+1. Press the play button on an eTL lecture video page.
+2. When the lecture video is detected, the icon turns to color.
+3. Click the icon to start downloading.
+
+If a red `!` appears on the icon, the video is playing but could not be recognized. Open the popup, copy the diagnostics, and send them through the Feedback link.
